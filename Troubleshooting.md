@@ -5,6 +5,9 @@ One entry per symptom: what the reader sees, its cause, and the fix.
 *   [A region condition never matches](#a-region-condition-never-matches)
 *   [A condition no longer matches after a configuration change](#a-condition-no-longer-matches-after-a-configuration-change)
 *   [A save is refused for a nested Targeted Content block](#a-save-is-refused-for-a-nested-targeted-content-block)
+*   [Visitors always see the default content](#visitors-always-see-the-default-content)
+*   [A variant is missing from the page](#a-variant-is-missing-from-the-page)
+*   [A block appears late, or not at all, under full static caching](#a-block-appears-late-or-not-at-all-under-full-static-caching)
 *   [Fixed](#fixed)
 
 ## Adding the Targeted Content block to an entry fails
@@ -49,6 +52,30 @@ Saving the entry fails with "A Targeted Content block cannot be placed inside an
 **Cause:** a variant's content or the default content holds a Targeted Content block, at any depth.
 
 **Fix:** remove the inner block; put its rows into the outer block's variants instead.
+
+## Visitors always see the default content
+
+No visitor ever sees a variant, even one whose conditions they meet, and the browser's console or network panel shows a missing `targeted-content.js`.
+
+**Cause:** the browser script is not published, so nothing replaces the default content.
+
+**Fix:** run `php artisan vendor:publish --tag=aether-targeted-content` (or `php please install`), and check that `public/vendor/aether-targeted-content/frontend/targeted-content.js` is served.
+
+## A variant is missing from the page
+
+A variant never shows, and its content is not in the page source.
+
+**Cause:** the variant carries a condition neither path decides: `referrer`, or a cache-safe condition the site registered. Such a row is left out of the page, content and all. Its condition's name ends in `(not shown yet)` in the Control Panel.
+
+**Fix:** remove that condition from the variant. See [Delivery](Reference#delivery).
+
+## A block appears late, or not at all, under full static caching
+
+A block whose rows check the signed-in state or the region shows nothing at first, or never fills in, while the rest of the page shows at once.
+
+**Cause:** such a block is on the server path, in Statamic's uncached region. Under full static caching the page's file holds only a placeholder, and Statamic's script fills it with a second request once the page loads. If that request fails, or a content security policy blocks Statamic's script, the block stays empty.
+
+**Fix:** check the browser's network panel for the `/!/nocache` request and its answer. If the wait is too long, remove the conditions marked `(uncached)` from the block's variants so it takes the browser path. See [Server path](Reference#server-path).
 
 ## Fixed
 
