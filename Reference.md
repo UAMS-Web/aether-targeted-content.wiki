@@ -3,7 +3,7 @@ The add-on's settings, read from `config/aether-targeted-content.php` once the h
 | Key | Values | Default | Effect |
 | --- | --- | --- | --- |
 | `register_block` | `true`, `false` | `true` | Whether the add-on registers the Targeted Content block (`uamsweb_block_targeted_content`) with the page builder. `false` leaves the block out of the page builder's picker. |
-| `conditions.disabled` | a list of condition handles | `[]` | The display conditions to turn off. A turned-off condition is left out of the enabled conditions, and a row that still uses one does not match. A single handle as a string turns that one off. The add-on ships `date_range`, `campaign_parameter`, `device`, `referrer`, `signed_in` and, while `region.country_header` is set, `region`. |
+| `conditions.disabled` | a list of condition handles | `[]` | The display conditions to turn off. A turned-off condition is left out of the enabled conditions, and a row that still uses one is left out of the page, with a warning in the log naming the condition. A single handle as a string turns that one off. The add-on ships `date_range`, `campaign_parameter`, `device`, `referrer`, `signed_in` and, while `region.country_header` is set, `region`. |
 | `region.country_header` | a request header's name, such as `CF-IPCountry` | `null` | The header the site's edge sets to the visitor's country. While it is empty the `region` condition is not registered or offered to editors. See [Region headers](#region-headers). |
 | `region.subdivision_header` | a request header's name, such as `CF-Region-Code` | `null` | The header the site's edge sets to the visitor's state or province. Optional: without it, a `region` condition that names subdivisions never matches. |
 
@@ -11,20 +11,9 @@ The page builder's own `aether-page-builder.blocks.disabled` list also hides the
 
 ## Conditions
 
-The conditions the add-on registers. Settings are stored beside `type` in each condition set. `cacheSafe()` answers whether the condition reads only what every visitor's browser also holds (the page's URL, the referrer, the user agent and the clock), so a statically cached page could decide it in the browser; `false` means it needs something only the server knows for that visitor. Being cache-safe is not enough on its own: the browser decides only `date_range`, `campaign_parameter` and `device`; see [Delivery](#delivery).
+The conditions, their settings and their `cacheSafe()` answers are on [Conditions](Conditions), with how a site adds its own. What they read about a visit is on [Privacy](Privacy).
 
-| Handle | Settings | Matches | `cacheSafe()` |
-| --- | --- | --- | --- |
-| `date_range` | `start`, `end`: a date and time, each optional | A visit between the two, both inclusive, on the site's clock (`app.timezone`). In the browser, the visitor's own clock is compared with those two instants. | `true` |
-| `campaign_parameter` | `parameter`, `value`: text, both required | A visit whose query parameter `parameter` equals `value` exactly. | `true` |
-| `device` | `devices`: any of `phone`, `tablet`, `desktop`, at least one | A visit whose user agent reads as one of them. An empty or unrecognized agent (a command-line client, a crawler that names no device) and a television match none. A crawler that sends a phone's or a desktop's agent, as Google's smartphone crawler does, reads as that device, and an iPad that asks for desktop sites reads as a desktop. | `true` |
-| `referrer` | `hosts`: a list of hosts, at least one; `match`: `domain` (default) or `exact` | A visit whose `Referer` host is on the list or, under `domain`, a subdomain of one (`google.com` matches `www.google.com`, not `cdn-google.com`). Only the host is read; the path and query string are ignored. Case is ignored, and an entry typed as a URL is read for its host. | `true` |
-| `signed_in` | `state`: `signed_out`, `signed_in` (default) or `roles`; `roles`: role handles, required when `state` is `roles` | A guest; any signed-in user; or a signed-in user holding any of the roles, directly or through a group. A super user without the role does not match, and a guest's roles are never read. | `false` |
-| `region` | `countries`: countries from Statamic's `countries` dictionary, stored as ISO 3166-1 alpha-3 codes (`USA`), at least one; `subdivisions`: optional ISO 3166-2 codes (`US-AR`) | A visit whose country header names one of the countries and, when subdivisions are chosen in that country, whose subdivision header names one of them. A chosen country with no subdivision chosen in it matches as a whole, and an entry that is not a whole code is ignored. Registered only while `region.country_header` is set. | `false` |
-
-A setting that cannot be read does not match. No condition writes a cookie, a session value, a cache entry or a log line, and none makes a network call.
-
-### Region headers
+## Region headers
 
 The add-on never looks up an IP address and keeps no location. A site that wants the `region` condition must sit behind an edge (a CDN or load balancer) that sets the visitor's location in request headers, and name those headers in `region.country_header` and `region.subdivision_header`. The edge must provide:
 
@@ -63,7 +52,7 @@ The block is decided in the visitor's browser, so a page carrying it can be cach
 *   **The default content.** It is rendered as usual, inside `data-aether-targeted-content-default`, and is what a visitor sees without the script.
 *   **The script.** `vendor/aether-targeted-content/frontend/targeted-content.js` loads right after each block, without `defer`, so it runs before the rest of the page is parsed. It puts the first row that matches in place of the default content and marks the block `data-aether-targeted-content-decided`. It reads only the address's query string, the user agent and the clock, and stores and sends nothing. `php please install` publishes it, or `php artisan vendor:publish --tag=aether-targeted-content`.
 *   **The browser list.** The browser decides only `date_range`, `campaign_parameter` and `device`. A site condition is not on it, even one that is cache-safe and implements `BrowserCondition`, because the script has no code for it.
-*   **A row that would close its template.** A `template` element's content cannot be escaped, so a row whose rendered content closes the `template` early, as a raw `</template>` from a site's own HTML or embed block would, puts the rest of the row into the page as live markup. The add-on reads each row's rendered content as the browser's HTML parser does, and leaves out a row that would close its `template` early, content and all, logging a warning with the row's label and the page's path. A balanced `template` inside a row, as Alpine's `x-if` in the page builder's video and form blocks uses, is kept. A row whose content holds both `<noscript` and `</template` is also left out, because a browser with scripts on reads `noscript` content differently. Content an uncached region (`nocache`) inside a row's blocks fills in after the page renders is not read. On the server path no `template` is used, and the matching row is rendered as it is.
+*   **A row that would close its template.** A `template` element's content cannot be escaped, so a row whose rendered content closes the `template` early, as a raw `</template>` from a site's own HTML or embed block would, puts the rest of the row into the page as live markup. The add-on reads each row's rendered content as the browser's HTML parser does, and leaves out a row that would close its `template` early, content and all, logging a warning with the row's label and the page's path. A balanced `template` inside a row, as Alpine's `x-if` in the page builder's video and form blocks uses, is kept. A row whose content holds both `<noscript` and `</template` is also left out, because a browser with scripts on reads `noscript` content differently. A row whose blocks hold an uncached region (`nocache`) is left out too, with its own warning. Statamic runs its static cache middleware on every front-end route, whether or not static caching is on, so the region is a placeholder when the row is checked and is filled in afterward. Only on a route outside Statamic's front end does the region render in place and get checked with the rest of the row. On the server path no `template` is used, and the matching row is rendered as it is.
 
 **Warning:** row content on the browser path is public. Every row the browser can decide is in the page source of every visitor, whichever row they are shown, so never put content in a variant that only some visitors may read. That includes timing: a row with a date range is in the page before its start and after its end, and the visitor's own clock decides it, so a date range is not an embargo.
 
@@ -78,13 +67,31 @@ The Targeted Content block (`uamsweb_block_targeted_content`) stores these handl
 | `variants` | `aether_targeted_content_variants` | The variant rows, in the order they are checked. Each is a set of type `variant`. |
 | `variants.*.label` | `text`, required | A name for the variant, shown to editors only. |
 | `variants.*.match` | `button_group`, required | `all` (every condition must match) or `any` (one is enough). A variant with no conditions always matches. |
-| `variants.*.conditions` | `aether_targeted_content_conditions` | The variant's conditions, one set per condition, stored under the condition's handle (see [Conditions](#conditions)) with its settings beside `type`. The sets offered are the enabled conditions. |
+| `variants.*.conditions` | `aether_targeted_content_conditions` | The variant's conditions, one set per condition, stored under the condition's handle (see [Conditions](Conditions#the-shipped-conditions)) with its settings beside `type`. The sets offered are the enabled conditions. |
 | `variants.*.content` | `aether_targeted_content_blocks` | The page builder blocks a visitor sees when this variant is the first to match. |
 | `default_content` | `aether_targeted_content_blocks`, required | The page builder blocks a visitor sees when no variant matches. It must hold at least one block. |
+| `preview` | `aether_targeted_content_preview` | Nothing: a Control Panel control that previews the block as a chosen visitor (see [Preview](#preview)). The field always processes to nothing, so no value is saved under it. |
 
-`aether_targeted_content_blocks` offers the blocks the page builder registry offers a page, less the Targeted Content block. A save that carries a Targeted Content block anywhere inside a variant's `content` or the `default_content`, at any depth, is refused with "A Targeted Content block cannot be placed inside another Targeted Content block. Remove it from this content." None of the add-on's three fieldtypes is offered in the blueprint builder.
+`aether_targeted_content_blocks` offers the blocks the page builder registry offers a page, less the Targeted Content block. A save that carries a Targeted Content block anywhere inside a variant's `content` or the `default_content`, at any depth, is refused with "A Targeted Content block cannot be placed inside another Targeted Content block. Remove it from this content." None of the add-on's four fieldtypes is offered in the blueprint builder.
 
-Each of the three preloads the meta of a new set on every parent, so adding a variant, a condition or a block inside a saved Targeted Content block does not call Statamic's set endpoint, which cannot see sets built in a fieldtype's `config()`. Adding the Targeted Content block itself to a page builder on an entry goes through the page builder's own field, which has that defect until `UAMS-Web/aether-page-builder#176` is fixed.
+The three replicators each preload the meta of a new set on every parent, so adding a variant, a condition or a block inside a saved Targeted Content block does not call Statamic's set endpoint, which cannot see sets built in a fieldtype's `config()`. Adding the Targeted Content block itself to a page builder on an entry goes through the page builder's own field, which has that defect until `UAMS-Web/aether-page-builder#176` is fixed.
+
+## Preview
+
+The block's `preview` field previews it as a chosen visitor in the Control Panel. The visit is made of the values below, each a labelled form control; anything left empty is absent from the visit.
+
+| Value | Read as |
+| --- | --- |
+| Date and time | The visit's moment, in the site's time zone (`app.timezone`), as a `date_range` reads its settings. |
+| Device | A user agent of that class (phone, tablet or desktop), or none, for a visit whose device cannot be told. |
+| Came from (referrer host) | The referring address: a host such as `google.com`, or a full address kept as given. |
+| Signed in, and roles | Whether a user is signed in, and the handles of the roles chosen; roles count only for a signed-in visit. |
+| Campaign parameter and value | One query parameter of the visit's address. |
+| Country code and subdivision code | The values the configured region headers would carry. Offered only while the `region` condition is registered. |
+
+The control posts the variants as the form holds them, without their content, and the visit to the Control Panel route `aether-targeted-content/preview` (named `statamic.cp.aether-targeted-content.preview`), which needs a signed-in Control Panel user. The route processes the variants as a save would and decides them as the page would: the block takes the server path when a row needs the server, a row its path refuses is left out, and the first row that matches is shown. The answer lists every variant the editor left on with one of four states: shown, matches but a variant above it is shown, does not match (with the first condition that fails), or left out of the page; and each condition the editor left on, with whether the visit meets it and a note for one that is not registered or is turned off. Nothing the editor chooses is stored in the entry, the session or a cookie.
+
+The preview does not run the checks the page makes on a row's content (a row whose content would close its `template` early, or holds an uncached region, is still left out of the page; see [Troubleshooting](Troubleshooting#a-variant-is-missing-from-the-page)), and it reads a browser-path date on the site's clock where the page reads the visitor's.
 
 ## Example
 
